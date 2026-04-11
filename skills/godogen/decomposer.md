@@ -6,9 +6,10 @@ Analyze a game for implementation risks and define verification criteria. Output
 
 1. **Read `reference.png`** — camera angle, scene complexity, entity count, environment scope.
 2. **Read the game description** — core technical requirements.
-3. **Scan for risks** — identify features needing isolation (see taxonomy below).
-4. **Define verification criteria** — risk-specific, general, and final.
-5. **Write `PLAN.md`.**
+3. **Read `GOALS.md`** (if exists) — fold user success criteria into verification.
+4. **Scan for risks** — identify features needing isolation (see taxonomy below).
+5. **Define verification criteria** — risk-specific, general, and final.
+6. **Write `PLAN.md`.**
 
 ## Risk Taxonomy
 
@@ -26,6 +27,10 @@ Features that fail unpredictably and produce ambiguous errors when mixed with ot
 - **Complex camera systems** — third-person with collision avoidance, cinematic rail transitions, split-screen
 
 Everything not listed above goes in the main build — no isolation needed.
+
+## Complexity Budget
+
+Count isolated risks before writing `PLAN.md`. 0–2 ships reliably; **≥3 collapses** (debug loops, asset overruns). At ≥3, stop, list the triggering features, propose 2–3 cut-down versions, wait for confirmation. Routine main-build features don't count.
 
 ## Verification Criteria
 

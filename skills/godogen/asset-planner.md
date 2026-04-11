@@ -23,17 +23,44 @@ Read `reference.png` — understand the visual composition: what objects are vis
 Read `STRUCTURE.md` (especially **Asset Hints**) and `PLAN.md` (especially **Assets needed** per task). Cross-reference both with the reference image to build the complete asset list:
 - **3D models**: characters, vehicles, key props, buildings — anything that needs geometry
 - **Textures**: ground surfaces, walls, UI backgrounds — flat materials that tile
-- **Backgrounds**: sky panoramas, parallax layers, title screens, large scenic images — use `--model gemini --size 2K` and an appropriate `--aspect-ratio`
+- **Tile atlases**: terrain for any gameplay scene — minimal base-type set (default 2: water + land), sliced into a `TileMap`. See tile-first rule below.
+- **Props**: buildings, trees, rocks, crates, deposits — separate reusable sprites placed on tiles. Never painted into a background or tile.
+- **Entities**: gameplay sprites (units, fish, enemies), 96px floor. Player-movable entities need orientation sets — see below.
+- **HUD overlays**: entire HUD as one authored 1280×720 PNG, dynamic values as slots on top. Prefer over runtime Control trees for ≥3 panels.
+- **Loading/title backgrounds**: scenic 1920×1080 panoramas, used ONLY on start/loading/pause screens. Gameplay scenes have no background image.
 - **Animated sprites**: characters or objects with multiple actions (walk, attack, idle) — plan the motion graph before generating
 
-The scaffold's Asset Hints describe what the architecture needs. The decomposer's Assets needed fields describe what each task needs. Reconcile both — they may overlap or one may mention assets the other missed.
+Reconcile both — they may overlap or one may mention assets the other missed.
+
+**Tile-first is the default for gameplay scenes.** No scenic background under gameplay — the visible world is terrain layer + props + entities + HUD. Full recipe (mask-composite coastline, seamless variants, WFC): `Skill(skill="game-dev")` → `tile-world.md`.
+
+1. **Minimal tileset, not a full atlas.** Default is 2 types: `water` + `land`. Do NOT pre-generate sand/grass/rock as separate base tiles — express those via props. Only add a third type if gameplay logic requires distinct adjacency rules.
+2. **Variant seamlessness** (when multiple variants per type): each variant tiles against itself and against other variants of the same type. Post-process: average boundary pixels across variants → master edge → blend each variant toward it with cosine falloff. Overlay wrap-around noise for interior diversity.
+3. **Coastline = mask composite, not per-tile transitions.** Two full-canvas layers (water tile tiled, land tile tiled) composited through one upsampled grid-resolution mask: bicubic resize grid → Gaussian blur (~0.55 × tile px) → add wrap-around value noise → smoothstep remap. Produces one continuous coastline with zero tile-grid staircase. **Do NOT** use per-tile directional gradient masks — adjacent tiles don't cooperate and the staircase comes back.
+4. **Placement zones**: per terrain type, list valid props/entities (water → fish/boats/seaweed, land → trees/houses/rocks/shells/flowers).
+5. **Props**: reusable sprites, never baked into terrain. Invariants: (a) transparent background via `rembg`; (b) centered on tile center; (c) **bounding box ≤ tile size** — larger structures span multiple tiles. Validate on neutral checker gray, not on a tile.
+6. **Companion mask** (lightweight alternative): scenic background + paired 1-bit mask PNG for walkable/placeable zones. Use when the visible world is small and a generated scene works.
+
+**Validation ladder** — each step is a pass/regen gate. **Read the output PNG back via the Read tool** before claiming pass; code review alone misses staircase edges, tile-grid patterns, prop overflow, and mutilated sprites.
+1. 3×3 seam check per variant
+2. Single prop on neutral gray — transparency, centering, fits within tile
+3. Terrain-only world — coastline smooth, no grid staircase
+4. Full composition
+
+**Isometric orientation sets** — any player-movable sprite: 4 orientations (NE/NW/SE/SW) as a 2×2 kit, `--model gemini --size 2K`, then `grid_slice.py`. **Caveat:** Gemini can't reliably distinguish NE/NW/SE/SW from prompt alone — verify, and if cells look identical, generate ONE canonical angle and rotate 90°/180°/270° in-engine.
+
+**Entity state graph** — plan once in ASSETS.md, reused across entity types. Priority order:
+- **Build animation** = opacity + dust + workers. Phases: empty ground → silhouette at ~25% alpha + dust cloud → full sprite. Do NOT synthesize intermediate geometry (edge-detect outline, bottom-reveal) from the final sprite — mutilation reads as damage, not construction. Distinct half-built geometry must come from Gemini image-to-image at generation time.
+- **Damage tiers**: `damaged_25/50/75`, `destroyed` as image-to-image variants of the base.
+- **Active states**: `working`, `loading`, `firing` — one loop each.
+- **Idle loop** (lowest priority): 1-2s bob/flutter.
 
 ### 2. Prioritize and budget
 
 Each asset costs:
 - Texture / simple sprite (Grok): 2 cents
 - Character / reference / 3D ref (Gemini 1K): 7 cents
-- Background: 2 cents (Grok, simple scenic) or 10 cents (Gemini 2K, precise layout)
+- Tile atlas / HUD overlay / loading bg (Gemini 2K): 10 cents
 - 3D model: 37 cents (7 cent Gemini image + 30 cent GLB at medium quality)
 
 Animated sprites cost more — budget carefully:
@@ -48,16 +75,10 @@ Prioritize by visual impact — what makes the game recognizable. Cut low-impact
 ### 3. Understand art direction
 
 Read the **Art direction** from `ASSETS.md` (written by visual-target). Use it as context when crafting each asset prompt — but do NOT mechanically prepend it. Different asset types need different prompting:
-- **Textures** often need no style language at all — describe the material and tiling properties
+- **Textures/tile atlases** often need no style language at all — describe the material and tiling properties
 - **3D model references** need clean studio lighting and neutral presentation; style cues can hurt mesh quality
-- **Backgrounds/panoramas** benefit most from art direction language
+- **Loading/title backgrounds** benefit most from art direction language
 - **Sprites** may need some style cues but adapted to the subject
-
-Craft each prompt for its specific goal. The art direction tells you the visual identity; translate it appropriately per asset type.
-
-#### Backend selection
-
-Use Gemini (`--model gemini`) where prompt precision matters — reference images, character design, 3D model references, animated sprite refs/poses, backgrounds with precise layout. Use Grok (default) for textures, simple objects, item kits, and simple scenic backgrounds (sky, clouds, abstract).
 
 #### Using image references for consistency
 
@@ -80,19 +101,18 @@ To prevent cost overruns, a JSON log is automatically maintained that tracks the
 
 #### Common Mistakes
 
-- **Detailed image shrunk to a tile** — minimum generation resolution is 1K. A 1024px image downscaled to 64px looks muddy. For small sprites: avoid tiny display sizes (128px+ preferred), generate a kit image with multiple objects sharing one 1K image and crop, or prompt for bold simple forms (thick outlines, flat colors, exaggerated proportions).
-- **Tiling texture for a unique background** — don't tile a small repeating texture where the game needs a single scenic background. Use `--model gemini --size 2K` instead.
-- **Image where procedural drawing works** — pure geometric primitives (solid-color rectangles for health bars, single-color circle for a ball, straight divider lines) should be drawn in code. But anything with texture, detail, or artistic style — characters, backgrounds, terrain, objects, icons — should use generated assets even if you *could* approximate it with code. Procedural vector art almost always looks worse than a generated image.
-- **Stretching one texture over a large area** — a small texture stretched across a big surface looks blurry. Use a tileable texture or generate at higher resolution.
+- **Detailed image shrunk to a tile** — see asset-gen.md "Small sprites problem" for mitigations
+- **Scenic background under gameplay** — always tile-first for gameplay; scenic bgs are loading/title only
+- **Image where procedural drawing works** — pure geometric primitives (health bar rectangles, solid circles) → code. Anything with texture, detail, or style → generated assets
 
 ### 5. Write ASSETS.md
 
-Every asset row **must** include a **Size** column — the intended in-game dimensions the coding agent should use when placing this asset. Without this, coders consistently scale backgrounds too small or sprites too tiny.
+Every asset row **must** include a **Size** column — the intended in-game dimensions the coding agent should use when placing this asset.
 
 - **3D models:** target size in meters, e.g. `4m long` (car), `1.8m tall` (character), `0.3m` (coin)
 - **Textures:** tile size in meters, e.g. `2m tile` (floor repeats every 2m via UV scale)
 - **Backgrounds (pro model):** pixel dimensions to display at, e.g. `1920x1080` (fullscreen), `2560x720` (parallax layer). Mention if it should fill the viewport or scroll.
-- **Sprites:** display size in pixels, e.g. `128x128 px` (player), `64x64 px` (item). This is the size in the game viewport, not the source resolution.
+- **Sprites:** display size in pixels, e.g. `128x128 px` (player), `96x96 px` (item). In-viewport size, not source resolution. **Floor: interactive gameplay entities ≥ 96px shortest side on 1280×720.** Decorative sprites (birds, distant sails) may be smaller.
 
 ```markdown
 # Assets
@@ -145,9 +165,7 @@ One reference per character anchors all animations. **Loops** (idle, walk) repea
 
 **Start From column:** `ref` = generate pose from reference, then video from pose. Action name = use that action's last extracted frame as video input directly.
 
-**Background removal:** almost always needed for sprites. Same rules as static sprites — prompt for solid background color, no cast shadows, no ground shadows, clean silhouette. This applies to the reference, every pose frame, and video prompts (the solid BG must persist through the whole animation).
-
-**Small display size:** same as static sprites — if the character renders small in-game, prompt for bold simple forms, thick outlines, flat colors, exaggerated proportions. Fine detail disappears when 1K frames are downscaled to 64-128px.
+**Background removal:** prompt solid bg color on reference, poses, and video. See rembg.md.
 
 **Generation order:** roots first (parallel) → extract frames + loop trim → chains (parallel) → extract → batch rembg all.
 
