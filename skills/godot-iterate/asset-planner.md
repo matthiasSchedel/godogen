@@ -1,0 +1,1 @@
+../godogen/asset-planner.md

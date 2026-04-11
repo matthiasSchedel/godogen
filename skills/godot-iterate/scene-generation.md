@@ -1,0 +1,1 @@
+../godogen/scene-generation.md

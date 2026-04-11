@@ -1,0 +1,1 @@
+../godogen/rembg.md
