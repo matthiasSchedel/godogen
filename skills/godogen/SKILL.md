@@ -14,6 +14,7 @@ Read each sub-file from `${CLAUDE_SKILL_DIR}/` when you reach its pipeline stage
 
 | File | Purpose | When to read |
 |------|---------|--------------|
+| *(goal-calibrate skill)* | Define success criteria | Before visual target |
 | `visual-target.md` | Generate reference image | Pipeline start |
 | `decomposer.md` | Decompose into task DAG | After visual target |
 | `scaffold.md` | Architecture + skeleton | After decomposition |
@@ -35,11 +36,13 @@ Read each sub-file from `${CLAUDE_SKILL_DIR}/` when you reach its pipeline stage
 User request
     |
     +- Check if PLAN.md exists (resume check)
-    |   +- If yes: read PLAN.md, STRUCTURE.md, MEMORY.md -> skip to task execution
+    |   +- If yes: read PLAN.md, STRUCTURE.md, GOALS.md, MEMORY.md -> skip to task execution
     |   +- If no: continue with fresh pipeline below
     |
+    +- Goal calibrate: Skill(skill="goal-calibrate") -> GOALS.md
+    +- Bootstrap: read asset-gen.md Setup section, create venv, install deps, export .env
     +- Generate visual target -> reference.png + ASSETS.md (art direction only)
-    +- Analyze risks + define verification criteria -> PLAN.md
+    +- Analyze risks + define verification criteria -> PLAN.md (reads GOALS.md)
     +- Design architecture -> STRUCTURE.md + project.godot + stubs
     |
     +- If budget provided (and no asset tables in ASSETS.md):
@@ -50,9 +53,10 @@ User request
     +- Execute (see Execution below)
     |
     +- If user requested Android app:
-    |   +- Read android-build.md, add ETC2/ASTC to project.godot, create export_presets.cfg, export APK
+    |   +- Read android-build.md, export APK
     |
-    +- Summary of completed game
+    +- Retro: Skill(skill="retro-score") against GOALS.md
+    +- Learn: Skill(skill="self-improve") -> route lessons to godogen sub-skills
 ```
 
 ## Execution
@@ -64,53 +68,43 @@ Read `task-execution.md` before starting. Three phases:
 
 ## Godot API Lookup
 
-When you need to look up a Godot class API (methods, properties, signals), use `Skill(skill="godot-api")` with your query. This runs in a separate context to avoid loading large API docs into the main pipeline.
+`Skill(skill="godot-api")` — runs in a separate context. Be specific to get concise answers:
+- `Skill(skill="godot-api") "CharacterBody3D: method that applies velocity and slides along collisions"`
+- `Skill(skill="godot-api") "full API for AnimationPlayer"`
 
-Be specific about what you need — the docs are comprehensive and full returns are large:
-- **Targeted query** — ask for specific methods/signals to get a concise answer: `"CharacterBody3D: what method applies velocity and slides along collisions?"`
-- **Full API** — only request when you need to survey the entire class: `"full API for AnimationPlayer"`
+## Context Hygiene
 
-Examples:
-- Skill(skill="godot-api") "TileMapLayer: methods for setting/getting cells and their alternatives"
-- Skill(skill="godot-api") "full API for CharacterBody3D"
-- Skill(skill="godot-api") "which class handles 2D particle effects?"
-- Skill(skill="godot-api") "GDScript: tween parallel syntax and callbacks"
+Persist state so the pipeline resumes after compaction:
+
+- **PLAN.md** — task statuses, update before moving on
+- **STRUCTURE.md** — architecture reference
+- **GOALS.md** — success criteria from goal-calibrate
+- **MEMORY.md** — discoveries, workarounds
+- **ASSETS.md** — asset manifest with paths and costs
+
+After each task: update PLAN.md, write discoveries to MEMORY.md, git commit.
 
 ## Visual QA
 
-After capturing screenshots, verify with `Skill(skill="visual-qa")`. Runs in a forked context with Claude's native vision.
+Verify with `Skill(skill="visual-qa")` after capturing screenshots. Save output to `visual-qa/{N}.md`.
 
 - **Static:** `Skill(skill="visual-qa") "Check reference.png against screenshots/{task}/frame0003.png — Goal: ..., Verify: ..."`
 - **Dynamic:** `Skill(skill="visual-qa") "Check reference.png against frame1.png frame2.png ... — Goal: ..., Verify: ..."`
 - **Question:** `Skill(skill="visual-qa") "Are surfaces showing magenta? screenshots/{task}/frame*.png"`
 
-Save output to `visual-qa/{N}.md`. See `visual-qa.md` for full usage.
-
-## Context Hygiene
-
-Keep important state in files so the pipeline can resume even after compaction or clear:
-
-- **PLAN.md** — task statuses, always up to date before moving on
-- **STRUCTURE.md** — architecture reference, update if scaffolding changes
-- **MEMORY.md** — discoveries, quirks, workarounds, what worked/failed
-- **ASSETS.md** — asset manifest with paths and generation details
-
-After completing each task: update PLAN.md status, write discoveries to MEMORY.md, git commit. This ensures the pipeline can resume from any point by reading these files.
-
-If the context becomes polluted from debugging loops, manually compact with:
-`/compact "Discard failed debugging attempts."`
-
-## Visual QA
-
-**Don't trust code — verify on screenshots.** The most common failure mode: code looks correct, you assume it works, and report "everything's fine." Then screenshots reveal broken placement, wrong scale, missing elements, clipped geometry — dozens of small details that go wrong in unexpected ways, especially with custom assets. Visual QA is your quality partner: use it actively after every task, not as a formality.
-
-Visual QA runs inline with each task. **Never ignore a fail verdict** — always act on it before marking a task done.
-
-**VQA reports are clear signal.** If a significant issue is reported, fix it. If you genuinely believe it's a false positive — report it to the user and let them decide. Never silently ignore a fail verdict.
+**Don't trust code — verify on screenshots.** Never ignore a fail verdict.
 
 - **pass/warning** — move on.
-- **fail** — fix the issue. If you've already attempted up to 3 fix cycles, decide:
-  - **Replan** — reset architecture, rewrite plan, and/or regenerate assets if the root cause is upstream.
-  - **Escalate** — surface the issue to the user if you can't determine the right fix.
+- **fail** — fix. After 3 attempts: replan (upstream root cause) or escalate to user.
 
-The final task in PLAN.md is a presentation video — a script that showcases gameplay in a ~30-second cinematic MP4.
+## Learning Loop
+
+Runs after execution. Never skip unless the user explicitly says "skip retro."
+
+**Retro:** `Skill(skill="retro-score")` — score against GOALS.md. Cite VQA verdicts (`visual-qa/*.md`) and presentation video as evidence. Include these godogen-specific dimensions:
+- **Asset quality** — do generated assets match reference.png in style, scale, and clarity?
+- **Cost efficiency** — actual spend vs. budget, wasted retries, backend choice accuracy
+
+Runs even on failed builds — failure lessons are the most valuable.
+
+**Learn:** `Skill(skill="self-improve")` — route lessons to godogen sub-skills (quirks.md, decomposer risk taxonomy, asset-planner heuristics), not just memory.

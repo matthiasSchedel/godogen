@@ -2,6 +2,22 @@
 
 Generate PNG images (Gemini or xAI Grok) and GLB 3D models (Tripo3D) from text prompts.
 
+## Setup
+
+Before first generation, bootstrap the environment:
+
+```bash
+# Create venv (pip3 is blocked by PEP 668 on macOS):
+python3 -m venv .venv && source .venv/bin/activate
+uv pip install google-genai xai-sdk requests numpy pillow
+
+# Load API keys (asset_gen.py reads os.environ, not .env):
+export $(grep -v '^#' .env | xargs)
+```
+
+Every subsequent Bash call that runs `asset_gen.py` must activate the venv and export env vars:
+`source .venv/bin/activate && export $(grep -v '^#' .env | xargs) && python3 ...`
+
 ## Models
 
 | Model | Flag | Cost | Best for |

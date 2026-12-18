@@ -32,7 +32,7 @@ Implement everything in PLAN.md's **Main Build**:
 9. **Visual QA** — run automated VQA when applicable
 10. If verification fails -> fix and repeat from step 2
 
-After each phase: update PLAN.md, write discoveries to MEMORY.md, git commit.
+After each phase: update PLAN.md, write discoveries to MEMORY.md, git commit. Check `.gitignore` before staging — don't `git add` ignored directories (e.g. `screenshots/`, `assets/`).
 
 ## Iteration Tracking
 
