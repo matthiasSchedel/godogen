@@ -141,9 +141,8 @@ Complete architecture reference. Always written in full, even for incremental up
 
 Architecture graph plus asset hints for the asset planner. No descriptions, no requirements, no task ordering.
 
-### 3. `.gitignore`
+### 3. `.gitignore` + `screenshots/.gdignore`
 
-Assets, tools, and build artifacts stay out of git:
 ```
 .claude
 CLAUDE.md
@@ -152,13 +151,7 @@ screenshots
 .godot
 *.import
 ```
-
-### 3b. `screenshots/.gdignore`
-
-Create `screenshots/` with an empty `.gdignore` so Godot's resource importer skips it (otherwise every captured PNG/WAV gets imported into `.godot/imported/`, bloating the cache):
-```bash
-mkdir -p screenshots && touch screenshots/.gdignore
-```
+`mkdir -p screenshots && touch screenshots/.gdignore` — prevents Godot from importing captured PNGs.
 
 ### 4. Script stubs: `scripts/*.gd`
 
@@ -186,40 +179,7 @@ Correct `extends`, signal declarations, `@export` defaults, empty lifecycle and 
 
 ### 5. Scene builder stubs: `scenes/build_*.gd`
 
-Write each scene builder using this template — replace all UPPER_CASE placeholders with concrete values, delete optional blocks (SCRIPT, CHILDREN) that don't apply:
-
-```gdscript
-extends SceneTree
-## Scene builder — run: timeout 60 godot --headless --script scenes/build_<name>.gd
-
-func _initialize() -> void:
-	var root := ROOT_TYPE.new()     # REPLACE ROOT_TYPE — e.g. CharacterBody3D
-	root.name = "ROOT_NAME"         # REPLACE ROOT_NAME — e.g. "Player"
-
-	# SCRIPT — delete block if no script on root
-	root.set_script(load("SCRIPT_PATH"))  # REPLACE SCRIPT_PATH — e.g. "res://scripts/player.gd"
-
-	# CHILDREN — delete block if none, duplicate per child
-	var CHILD_VAR = load("CHILD_PATH").instantiate()  # REPLACE CHILD_VAR, CHILD_PATH
-	CHILD_VAR.name = "CHILD_NAME"                      # REPLACE CHILD_NAME
-	root.add_child(CHILD_VAR)
-
-	# SAVE
-	_set_owners(root, root)
-	var packed := PackedScene.new()
-	packed.pack(root)
-	ResourceSaver.save(packed, "OUTPUT_PATH")  # REPLACE OUTPUT_PATH — e.g. "res://scenes/player.tscn"
-	print("Saved: OUTPUT_PATH")                # REPLACE OUTPUT_PATH
-	quit(0)
-
-func _set_owners(node: Node, owner: Node) -> void:
-	for c in node.get_children():
-		c.owner = owner
-		if c.scene_file_path.is_empty():
-			_set_owners(c, owner)
-```
-
-**CRITICAL: Build order is specified in STRUCTURE.md.** The `## Build Order` section lists the exact sequence. Follow it mechanically — do not infer or reorder.
+Use the full template from `scene-generation.md`. Build in the order specified by `STRUCTURE.md ## Build Order` — do not infer or reorder.
 
 ## UI Overlay Architecture
 
@@ -260,39 +220,11 @@ For pause menus, set `process_mode = Node.PROCESS_MODE_ALWAYS` on the CanvasLaye
 - AnimationPlayer — animation_finished
 - RigidBody2D/3D — body_entered (contact_monitor required)
 
-## Common Errors
+## Asset Hints + Build Order in STRUCTURE.md
 
-- **`Cannot infer the type of "x" variable`** — caused by using `:=` with `load().instantiate()`. Use `=` (not `:=`) for any variable assigned from `instantiate()`. The template already uses `=` — do not change it to `:=` when filling in placeholders.
-- **`preload()` fails in headless** — scene builders run headless. Always use `load()`, never `preload()`.
-- **Scene builder hangs** — missing `quit()` call. The template includes `quit(0)` — never remove it.
-
-## Asset Hints in STRUCTURE.md
-
-Assets are generated AFTER scaffold. Include an `## Asset Hints` section at the end of STRUCTURE.md listing what visual assets the architecture needs. The asset planner uses these to decide what to generate.
-
-```markdown
-## Asset Hints
-
-- Player character model (~1.8m tall humanoid)
-- Ground texture (tileable grass, 2m repeat)
-- Sky panorama (360° daytime sky)
-- Enemy model (~1m tall creature)
-```
-
-Be specific about type (model, texture, background, sprite), approximate size, and visual role. Don't describe style — the asset planner chooses that.
-
-### Build Order
-
-The scaffold emits an explicit build order in STRUCTURE.md based on scene dependency analysis. Leaf scenes (no child scene references) first, parents after:
-
-```markdown
-## Build Order
-1. scenes/build_player.gd → scenes/player.tscn
-2. scenes/build_enemy.gd → scenes/enemy.tscn
-3. scenes/build_main.gd → scenes/main.tscn (depends: player.tscn, enemy.tscn)
-```
-
-The task executor follows this order mechanically. Do not rely on the executor to infer dependencies.
+End STRUCTURE.md with:
+- `## Asset Hints` — type, approximate size, visual role per asset. No style — asset planner chooses that.
+- `## Build Order` — leaf scenes first, parents after. Task executor follows mechanically.
 
 ## What NOT to Include
 

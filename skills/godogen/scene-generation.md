@@ -32,31 +32,7 @@ func set_owner_on_new_nodes(node: Node, scene_owner: Node) -> void:
 
 ### Post-Pack Validation
 
-Call after `packed.pack(root)` to verify no nodes were silently dropped:
-
-```gdscript
-func validate_packed_scene(packed: PackedScene, expected_count: int, scene_path: String) -> bool:
-    var test_instance = packed.instantiate()
-    var actual := _count_nodes(test_instance)
-    test_instance.free()
-    if actual < expected_count:
-        push_error("Pack validation failed for %s: expected %d nodes, got %d — nodes were dropped during serialization" % [scene_path, expected_count, actual])
-        return false
-    return true
-```
-
-Use in the scene template between `packed.pack(root)` and `ResourceSaver.save()`. **Gate the save on the validation result:**
-```gdscript
-    var count := _count_nodes(root)
-    var err := packed.pack(root)
-    if err != OK:
-        push_error("Pack failed: " + str(err))
-        quit(1)
-        return
-    if not validate_packed_scene(packed, count, "res://{output_path}.tscn"):
-        quit(1)
-        return
-```
+The Scene Template below includes `validate_packed_scene()` — always use it. Gates save on node count matching.
 
 **WRONG patterns** (cause missing nodes in saved .tscn):
 ```gdscript
@@ -237,8 +213,6 @@ func validate_packed_scene(packed: PackedScene, expected_count: int, scene_path:
 - **2D/3D consistency** — never mix dimensions in the same scene hierarchy.
 
 ## Environment & Lighting (3D Scenes)
-
-When building 3D scenes, set up environment and lighting programmatically:
 
 ```gdscript
 # WorldEnvironment

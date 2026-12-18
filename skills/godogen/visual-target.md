@@ -10,6 +10,12 @@ python3 ${CLAUDE_SKILL_DIR}/tools/asset_gen.py image \
   --size 1K --aspect-ratio 16:9 -o reference.png
 ```
 
+Pass `--image path/to/ref.png` (repeatable) to anchor style from user-supplied screenshots. When the user provides style references, generate **two variants** — one with `--image`, one without (`reference_alt.png`) — and let the user pick before the pipeline continues.
+
+**Reliability:** Gemini image-to-image (`--image`) hangs frequently — use a 2-minute timeout. If i2i fails or hangs, kill the process and regenerate text-only with detailed style description instead. Always generate at 1K first; upscale the chosen variant to 2K only if needed.
+
+**Presenting variants:** Show both images, then ask one structured question: "A (anchored) or B (text-only)? Or should I regenerate with adjustments?" Don't editorialize about which is better — let the user decide.
+
 ## Prompt
 
 Must look like an in-game screenshot, not concept art. Every distinct object visible here becomes an asset requirement — downstream agents must generate and place it. Prompt only elements you will actually build. A beautiful atmospheric scene wastes budget when the asset planner tries to reproduce effects the game won't have; a clean screenshot showing every game object at correct scale and position is what drives the pipeline.

@@ -26,7 +26,7 @@ Read `STRUCTURE.md` (especially **Asset Hints**) and `PLAN.md` (especially **Ass
 - **Backgrounds**: sky panoramas, parallax layers, title screens, large scenic images — use `--model gemini --size 2K` and an appropriate `--aspect-ratio`
 - **Animated sprites**: characters or objects with multiple actions (walk, attack, idle) — plan the motion graph before generating
 
-The scaffold's Asset Hints describe what the architecture needs. The decomposer's Assets needed fields describe what each task needs. Reconcile both — they may overlap or one may mention assets the other missed.
+Reconcile both — they may overlap or one may mention assets the other missed.
 
 ### 2. Prioritize and budget
 
@@ -53,12 +53,6 @@ Read the **Art direction** from `ASSETS.md` (written by visual-target). Use it a
 - **Backgrounds/panoramas** benefit most from art direction language
 - **Sprites** may need some style cues but adapted to the subject
 
-Craft each prompt for its specific goal. The art direction tells you the visual identity; translate it appropriately per asset type.
-
-#### Backend selection
-
-Use Gemini (`--model gemini`) where prompt precision matters — reference images, character design, 3D model references, animated sprite refs/poses, backgrounds with precise layout. Use Grok (default) for textures, simple objects, item kits, and simple scenic backgrounds (sky, clouds, abstract).
-
 #### Using image references for consistency
 
 Feed a generated image as `--image` input when subsequent assets need to match it. Identify which assets are **anchors** (generated first, reviewed) and which are **derivatives** (use the anchor as input). Common patterns:
@@ -80,10 +74,10 @@ To prevent cost overruns, a JSON log is automatically maintained that tracks the
 
 #### Common Mistakes
 
-- **Detailed image shrunk to a tile** — minimum generation resolution is 1K. A 1024px image downscaled to 64px looks muddy. For small sprites: avoid tiny display sizes (128px+ preferred), generate a kit image with multiple objects sharing one 1K image and crop, or prompt for bold simple forms (thick outlines, flat colors, exaggerated proportions).
-- **Tiling texture for a unique background** — don't tile a small repeating texture where the game needs a single scenic background. Use `--model gemini --size 2K` instead.
-- **Image where procedural drawing works** — pure geometric primitives (solid-color rectangles for health bars, single-color circle for a ball, straight divider lines) should be drawn in code. But anything with texture, detail, or artistic style — characters, backgrounds, terrain, objects, icons — should use generated assets even if you *could* approximate it with code. Procedural vector art almost always looks worse than a generated image.
-- **Stretching one texture over a large area** — a small texture stretched across a big surface looks blurry. Use a tileable texture or generate at higher resolution.
+- **Detailed image shrunk to a tile** — see asset-gen.md "Small sprites problem" for mitigations
+- **Tiling texture for a unique background** — use `--model gemini --size 2K` for scenic backgrounds
+- **Image where procedural drawing works** — pure geometric primitives (health bar rectangles, solid circles) → code. Anything with texture, detail, or style → generated assets
+- **Stretching one texture over a large area** — use tileable texture or higher resolution
 
 ### 5. Write ASSETS.md
 
@@ -145,9 +139,7 @@ One reference per character anchors all animations. **Loops** (idle, walk) repea
 
 **Start From column:** `ref` = generate pose from reference, then video from pose. Action name = use that action's last extracted frame as video input directly.
 
-**Background removal:** almost always needed for sprites. Same rules as static sprites — prompt for solid background color, no cast shadows, no ground shadows, clean silhouette. This applies to the reference, every pose frame, and video prompts (the solid BG must persist through the whole animation).
-
-**Small display size:** same as static sprites — if the character renders small in-game, prompt for bold simple forms, thick outlines, flat colors, exaggerated proportions. Fine detail disappears when 1K frames are downscaled to 64-128px.
+**Background removal:** prompt solid bg color on reference, poses, and video. See rembg.md.
 
 **Generation order:** roots first (parallel) → extract frames + loop trim → chains (parallel) → extract → batch rembg all.
 
